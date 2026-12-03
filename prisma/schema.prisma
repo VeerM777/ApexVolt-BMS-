@@ -1,0 +1,388 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ==========================================
+// 1. BETTER AUTH & USERS
+// ==========================================
+
+enum UserRole {
+  ADMIN
+  STAFF
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  role          UserRole @default(STAFF)
+  department    String?  @default("Operations")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions       Session[]
+  accounts       Account[]
+  stockMovements StockMovement[]
+  quotations     Quotation[]
+  salesOrders    SalesOrder[]
+  purchaseOrders PurchaseOrder[]
+  assignedJobs   ServiceTicket[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  userId                String
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  idToken               String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ==========================================
+// 2. MASTERS & INVENTORY
+// ==========================================
+
+model Customer {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  email     String?
+  phone     String?
+  gstin     String?
+  address   String?
+  city      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  quotations     Quotation[]
+  salesOrders    SalesOrder[]
+  serviceTickets ServiceTicket[]
+}
+
+model Supplier {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  email     String?
+  phone     String?
+  gstin     String?
+  address   String?
+  city      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+}
+
+enum ProductType {
+  RAW_MATERIAL
+  FINISHED_GOOD
+}
+
+enum ProductUnit {
+  PCS
+  KG
+  MTR
+  BOX
+  LTR
+}
+
+model Product {
+  id            String      @id @default(cuid())
+  sku           String      @unique
+  name          String
+  description   String?
+  category      String      @default("General")
+  type          ProductType @default(FINISHED_GOOD)
+  unit          ProductUnit @default(PCS)
+  costPrice     Float       @default(0)
+  sellingPrice  Float       @default(0)
+  currentStock  Float       @default(0)
+  reorderLevel  Float       @default(10)
+  showOnWebsite Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  stockMovements     StockMovement[]
+  quotationItems     QuotationItem[]
+  salesOrderItems    SalesOrderItem[]
+  purchaseOrderItems PurchaseOrderItem[]
+  bomComponents      BomItem[]           @relation("BomFinishedGood")
+  usedInBoms         BomItem[]           @relation("BomRawMaterial")
+  productionOrders   ProductionOrder[]
+  serviceTickets     ServiceTicket[]
+}
+
+enum MovementReason {
+  OPENING_STOCK
+  PURCHASE
+  SALE
+  PRODUCTION_IN
+  PRODUCTION_OUT
+  ADJUSTMENT
+}
+
+model StockMovement {
+  id           String         @id @default(cuid())
+  productId    String
+  changeQty    Float
+  balanceAfter Float
+  reason       MovementReason
+  reference    String?
+  notes        String?
+  createdById  String?
+  createdAt    DateTime       @default(now())
+
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+}
+
+// ==========================================
+// 3. SALES PIPELINE
+// ==========================================
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+  CONVERTED
+}
+
+model Quotation {
+  id          String          @id @default(cuid())
+  quoteNumber String          @unique
+  customerId  String
+  createdById String?
+  status      QuotationStatus @default(SENT)
+  totalAmount Float           @default(0)
+  validUntil  DateTime
+  approvedAt  DateTime?
+  notes       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  customer   Customer        @relation(fields: [customerId], references: [id])
+  createdBy  User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  items      QuotationItem[]
+  salesOrder SalesOrder?
+}
+
+model QuotationItem {
+  id          String @id @default(cuid())
+  quotationId String
+  productId   String
+  quantity    Float
+  unitPrice   Float
+  lineTotal   Float
+
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id])
+}
+
+enum SalesOrderStatus {
+  CONFIRMED
+  DISPATCHED
+  CANCELLED
+}
+
+model SalesOrder {
+  id            String           @id @default(cuid())
+  orderNumber   String           @unique
+  invoiceNumber String?          @unique
+  quotationId   String?          @unique
+  customerId    String
+  createdById   String?
+  status        SalesOrderStatus @default(CONFIRMED)
+  subtotal      Float            @default(0)
+  taxAmount     Float            @default(0)
+  totalAmount   Float            @default(0)
+  dispatchedAt  DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  customer  Customer         @relation(fields: [customerId], references: [id])
+  createdBy User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  quotation Quotation?       @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  items     SalesOrderItem[]
+}
+
+model SalesOrderItem {
+  id           String @id @default(cuid())
+  salesOrderId String
+  productId    String
+  quantity     Float
+  unitPrice    Float
+  lineTotal    Float
+
+  salesOrder SalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id])
+}
+
+// ==========================================
+// 4. PURCHASE PIPELINE
+// ==========================================
+
+enum PurchaseOrderStatus {
+  ORDERED
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id          String              @id @default(cuid())
+  poNumber    String              @unique
+  supplierId  String
+  createdById String?
+  status      PurchaseOrderStatus @default(ORDERED)
+  totalAmount Float               @default(0)
+  notes       String?
+  receivedAt  DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  supplier  Supplier            @relation(fields: [supplierId], references: [id])
+  createdBy User?               @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  items     PurchaseOrderItem[]
+}
+
+model PurchaseOrderItem {
+  id              String @id @default(cuid())
+  purchaseOrderId String
+  productId       String
+  quantity        Float
+  unitCost        Float
+  lineTotal       Float
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product       Product       @relation(fields: [productId], references: [id])
+}
+
+// ==========================================
+// 5. MANUFACTURING (BOM & PRODUCTION)
+// ==========================================
+
+model BomItem {
+  id              String @id @default(cuid())
+  finishedGoodId  String
+  rawMaterialId   String
+  quantityPerUnit Float
+
+  finishedGood Product @relation("BomFinishedGood", fields: [finishedGoodId], references: [id], onDelete: Cascade)
+  rawMaterial  Product @relation("BomRawMaterial", fields: [rawMaterialId], references: [id], onDelete: Cascade)
+
+  @@unique([finishedGoodId, rawMaterialId])
+}
+
+enum ProductionStatus {
+  PLANNED
+  COMPLETED
+  CANCELLED
+}
+
+model ProductionOrder {
+  id             String           @id @default(cuid())
+  orderNumber    String           @unique
+  finishedGoodId String
+  targetQty      Float
+  status         ProductionStatus @default(PLANNED)
+  notes          String?
+  completedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  finishedGood Product @relation(fields: [finishedGoodId], references: [id])
+}
+
+// ==========================================
+// 6. SERVICE & WEBSITE ENQUIRIES
+// ==========================================
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+}
+
+model ServiceTicket {
+  id            String         @id @default(cuid())
+  ticketNumber  String         @unique
+  customerId    String
+  productId     String?
+  assignedToId  String?
+  subject       String
+  description   String
+  priority      TicketPriority @default(MEDIUM)
+  status        TicketStatus   @default(OPEN)
+  serviceCharge Float          @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  customer   Customer @relation(fields: [customerId], references: [id])
+  product    Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  assignedTo User?    @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  CLOSED
+}
+
+model Enquiry {
+  id        String        @id @default(cuid())
+  name      String
+  email     String
+  phone     String
+  company   String?
+  message   String
+  status    EnquiryStatus @default(NEW)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
