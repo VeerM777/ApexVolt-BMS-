@@ -1,7 +1,23 @@
 import { Mail, MapPin, Phone } from "lucide-react";
+import { prisma } from "@/lib/prisma";
 import { EnquiryForm } from "./enquiry-form";
 
-export default function ContactPage() {
+export const dynamic = "force-dynamic";
+
+export default async function ContactPage() {
+  const products = await prisma.product.findMany({
+    where: { showOnWebsite: true },
+    select: {
+      id: true,
+      sku: true,
+      name: true,
+      unit: true,
+      sellingPrice: true,
+      currentStock: true,
+    },
+    orderBy: { name: "asc" },
+  });
+
   return (
     <div className="mx-auto max-w-5xl px-4 sm:px-6 py-12">
       <div className="grid grid-cols-1 gap-8 md:grid-cols-5">
@@ -11,11 +27,11 @@ export default function ContactPage() {
               Get in Touch
             </span>
             <h1 className="mt-3 text-2xl font-bold tracking-tight">
-              Contact &amp; Sales Enquiry
+              Product &amp; Quote Enquiry
             </h1>
             <p className="mt-2 text-sm text-[#6b6359]">
-              Submit an enquiry and watch it appear live inside the BMS
-              Services &amp; Enquiries module.
+              Select the exact products and quantities you need. Your structured
+              request goes straight into our BMS sales desk.
             </p>
 
             <div className="mt-6 space-y-4 text-sm text-[#4a443d]">
@@ -36,8 +52,8 @@ export default function ContactPage() {
         </div>
 
         <div className="md:col-span-3 rounded-2xl border border-[#e7e0d6] bg-white p-6 sm:p-8 shadow-sm">
-          <h2 className="text-lg font-semibold mb-4">Send Us a Message</h2>
-          <EnquiryForm />
+          <h2 className="text-lg font-semibold mb-4">Request a Quotation</h2>
+          <EnquiryForm products={products} />
         </div>
       </div>
     </div>
