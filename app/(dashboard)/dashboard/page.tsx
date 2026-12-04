@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, LayoutDashboard, ArrowRight } from "lucide-react";
+import { AlertTriangle, CheckCircle2, LayoutDashboard, ArrowRight } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { formatCurrency, formatDate } from "@/lib/format";
 
@@ -12,6 +12,7 @@ export default async function DashboardPage() {
     products,
     openTickets,
     newEnquiries,
+    approvedQuotes,
     recentMovements,
   ] = await Promise.all([
     prisma.salesOrder.findMany({ where: { status: { not: "CANCELLED" } } }),
@@ -19,6 +20,11 @@ export default async function DashboardPage() {
     prisma.product.findMany({ orderBy: { currentStock: "asc" } }),
     prisma.serviceTicket.count({ where: { status: { not: "COMPLETED" } } }),
     prisma.enquiry.findMany({ where: { status: "NEW" }, orderBy: { createdAt: "desc" }, take: 4 }),
+    prisma.quotation.findMany({
+      where: { status: "APPROVED" },
+      include: { customer: { select: { name: true } } },
+      orderBy: { approvedAt: "desc" },
+    }),
     prisma.stockMovement.findMany({
       include: { product: true },
       orderBy: { createdAt: "desc" },
@@ -102,6 +108,37 @@ export default async function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Customer-Approved Quotations Banner */}
+      {approvedQuotes.length > 0 && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="h-5 w-5 text-emerald-700 mt-0.5 shrink-0" />
+              <div>
+                <h2 className="text-sm font-bold text-emerald-950">
+                  {approvedQuotes.length} Quotation
+                  {approvedQuotes.length > 1 ? "s" : ""} Approved by Customer
+                </h2>
+                <p className="text-xs text-emerald-800 mt-0.5">
+                  {approvedQuotes
+                    .map(
+                      (q) =>
+                        `${q.quoteNumber} (${q.customer.name} — ${formatCurrency(q.totalAmount)})`
+                    )
+                    .join(" • ")}
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/dashboard/sales"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800 shrink-0"
+            >
+              Convert to Order <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Two-Column Actionable Panels */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

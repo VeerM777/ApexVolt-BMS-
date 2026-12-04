@@ -105,6 +105,8 @@ export async function receivePurchaseOrder(poId: string) {
   revalidatePath("/dashboard/purchases");
   revalidatePath("/dashboard/inventory");
   revalidatePath("/dashboard/masters");
+  revalidatePath("/dashboard/manufacturing");
+  revalidatePath("/dashboard/reports");
   revalidatePath("/dashboard");
   return { ok: true };
 }

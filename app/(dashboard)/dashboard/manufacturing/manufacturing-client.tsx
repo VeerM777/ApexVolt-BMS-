@@ -77,6 +77,7 @@ export function ManufacturingClient({
   const [modal, setModal] = useState<"bom" | "order" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const finishedGoods = products.filter((p) => p.type === "FINISHED_GOOD");
   const rawMaterials = products.filter((p) => p.type === "RAW_MATERIAL");
@@ -115,8 +116,10 @@ export function ManufacturingClient({
   }
 
   async function handleComplete(orderId: string) {
+    setBusyId(orderId);
     setError(null);
     const res = await completeProductionOrder(orderId);
+    setBusyId(null);
     if (!res.ok && res.error) {
       setError(res.error);
     }
@@ -369,10 +372,12 @@ export function ManufacturingClient({
                         {o.status === "PLANNED" && (
                           <button
                             type="button"
+                            disabled={busyId === o.id}
                             onClick={() => handleComplete(o.id)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#292524]"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#292524] disabled:opacity-60"
                           >
-                            <Play className="h-3 w-3" /> Complete Run
+                            <Play className="h-3 w-3" />{" "}
+                            {busyId === o.id ? "Running..." : "Complete Run"}
                           </button>
                         )}
                       </td>

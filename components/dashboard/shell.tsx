@@ -14,6 +14,7 @@ import {
   Menu,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { RefreshButton } from "@/components/refresh-button";
 
 interface ShellProps {
   user: {
@@ -23,6 +24,7 @@ interface ShellProps {
   };
   lowStockCount: number;
   newEnquiriesCount: number;
+  approvedQuotesCount: number;
   children: React.ReactNode;
 }
 
@@ -30,6 +32,7 @@ export function DashboardShell({
   user,
   lowStockCount,
   newEnquiriesCount,
+  approvedQuotesCount,
   children,
 }: ShellProps) {
   const pathname = usePathname();
@@ -41,7 +44,7 @@ export function DashboardShell({
   const [searchQuery, setSearchQuery] = useState("");
 
   const isAdmin = user.role === "ADMIN";
-  const totalAlerts = lowStockCount + newEnquiriesCount;
+  const totalAlerts = lowStockCount + newEnquiriesCount + approvedQuotesCount;
 
   const navItems = [
     { label: "Dashboard", href: "/dashboard", adminOnly: false },
@@ -183,7 +186,8 @@ export function DashboardShell({
             </form>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <RefreshButton />
             <div className="relative">
               <button
                 type="button"
@@ -271,6 +275,18 @@ export function DashboardShell({
                       </div>
                       <div className="text-[#6b6359]">
                         Leads submitted from public contact page.
+                      </div>
+                    </Link>
+                    <Link
+                      href="/dashboard/sales"
+                      onClick={() => setNotifOpen(false)}
+                      className="block rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 hover:bg-emerald-100/70"
+                    >
+                      <div className="font-semibold text-emerald-800">
+                        Approved Quotations Ready: {approvedQuotesCount}
+                      </div>
+                      <div className="text-emerald-700">
+                        Customer-approved quotes ready to convert to Sales Order.
                       </div>
                     </Link>
                   </div>

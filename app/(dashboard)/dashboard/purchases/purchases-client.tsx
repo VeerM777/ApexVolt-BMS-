@@ -29,11 +29,12 @@ export function PurchasesClient({
   const [modalOpen, setModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id || "");
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<{ productId: string; quantity: number }[]>([
-    { productId: products[0]?.id || "", quantity: 10 },
+  const [lines, setLines] = useState<{ productId: string; quantity: string }[]>([
+    { productId: products[0]?.id || "", quantity: "10" },
   ]);
 
   const orderedCount = orders.filter((o) => o.status === "ORDERED").length;
@@ -47,19 +48,25 @@ export function PurchasesClient({
     const res = await createPurchaseOrder({
       supplierId,
       notes,
-      items: lines.filter((l) => l.productId && l.quantity > 0),
+      items: lines
+        .map((l) => ({ productId: l.productId, quantity: Number(l.quantity) || 0 }))
+        .filter((l) => l.productId && l.quantity > 0),
     });
     setLoading(false);
     if (!res.ok) {
       setError(res.error || "Failed to create PO.");
       return;
     }
+    setLines([{ productId: products[0]?.id || "", quantity: "10" }]);
+    setNotes("");
     setModalOpen(false);
   }
 
   async function handleReceive(poId: string) {
+    setBusyId(poId);
     setError(null);
     const res = await receivePurchaseOrder(poId);
+    setBusyId(null);
     if (!res.ok && res.error) {
       setError(res.error);
     }
@@ -170,10 +177,12 @@ export function PurchasesClient({
                   {po.status === "ORDERED" ? (
                     <button
                       type="button"
+                      disabled={busyId === po.id}
                       onClick={() => handleReceive(po.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#292524]"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#292524] disabled:opacity-60"
                     >
-                      <PackageCheck className="h-3.5 w-3.5" /> Mark Received
+                      <PackageCheck className="h-3.5 w-3.5" />{" "}
+                      {busyId === po.id ? "Receiving..." : "Mark Received"}
                     </button>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-medium">
@@ -221,7 +230,7 @@ export function PurchasesClient({
                     onClick={() =>
                       setLines((prev) => [
                         ...prev,
-                        { productId: products[0]?.id || "", quantity: 10 },
+                        { productId: products[0]?.id || "", quantity: "10" },
                       ])
                     }
                     className="text-xs font-medium text-[#9a6e24]"
@@ -239,7 +248,7 @@ export function PurchasesClient({
                           next[idx].productId = e.target.value;
                           setLines(next);
                         }}
-                        className="flex-1 rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-xs"
+                        className="min-w-0 flex-1 w-full truncate rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-xs"
                       >
                         {products.map((p) => (
                           <option key={p.id} value={p.id}>
@@ -250,13 +259,14 @@ export function PurchasesClient({
                       <input
                         type="number"
                         min={1}
+                        required
                         value={line.quantity}
                         onChange={(e) => {
                           const next = [...lines];
-                          next[idx].quantity = Number(e.target.value);
+                          next[idx].quantity = e.target.value;
                           setLines(next);
                         }}
-                        className="w-20 rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-xs"
+                        className="w-20 shrink-0 rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-xs text-center"
                       />
                     </div>
                   ))}

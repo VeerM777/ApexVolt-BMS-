@@ -64,6 +64,11 @@ export async function adjustInventoryStock(formData: FormData) {
 
   revalidatePath("/dashboard/inventory");
   revalidatePath("/dashboard/masters");
+  revalidatePath("/dashboard/manufacturing");
+  revalidatePath("/dashboard/sales");
+  revalidatePath("/dashboard/reports");
   revalidatePath("/dashboard");
+  revalidatePath("/products");
+  revalidatePath("/contact");
   return { ok: true };
 }

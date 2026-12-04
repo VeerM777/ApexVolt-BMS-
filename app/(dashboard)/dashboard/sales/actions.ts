@@ -132,6 +132,11 @@ export async function convertQuotationToOrder(quotationId: string) {
       if (quote.status === "CONVERTED") {
         throw new Error("Quotation is already converted.");
       }
+      if (quote.status !== "APPROVED") {
+        throw new Error(
+          "Quotation must be approved by the customer before converting to a Sales Order."
+        );
+      }
 
       const orderCount = await tx.salesOrder.count();
       const orderNumber = `SO-2026-${String(orderCount + 1).padStart(3, "0")}`;
@@ -274,6 +279,9 @@ export async function dispatchAndInvoiceOrder(salesOrderId: string) {
   revalidatePath("/dashboard/sales");
   revalidatePath("/dashboard/inventory");
   revalidatePath("/dashboard/masters");
+  revalidatePath("/dashboard/reports");
   revalidatePath("/dashboard");
+  revalidatePath("/products");
+  revalidatePath("/contact");
   return { ok: true, emailSent, emailTarget };
 }

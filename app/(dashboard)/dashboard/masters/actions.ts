@@ -79,7 +79,12 @@ export async function createProduct(formData: FormData) {
 
   revalidatePath("/dashboard/masters");
   revalidatePath("/dashboard/inventory");
+  revalidatePath("/dashboard/reports");
+  revalidatePath("/dashboard/sales");
+  revalidatePath("/dashboard/purchases");
+  revalidatePath("/dashboard/manufacturing");
   revalidatePath("/products");
+  revalidatePath("/contact");
   revalidatePath("/");
   return { ok: true };
 }
@@ -92,6 +97,7 @@ export async function toggleProductWebsite(productId: string, nextValue: boolean
   });
   revalidatePath("/dashboard/masters");
   revalidatePath("/products");
+  revalidatePath("/contact");
   revalidatePath("/");
   return { ok: true };
 }

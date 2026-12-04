@@ -26,6 +26,7 @@ interface QuoteRow {
   status: string;
   totalAmount: number;
   validUntil: Date | string;
+  approvedAt: Date | string | null;
   createdAt: Date | string;
   customer: { name: string; email: string | null };
   items: { id: string; quantity: number; unitPrice: number; lineTotal: number; product: { name: string; sku: string; unit: string } }[];
@@ -62,14 +63,18 @@ export function SalesClient({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const [customerId, setCustomerId] = useState(customers[0]?.id || "");
-  const [validDays, setValidDays] = useState(14);
+  const [validDays, setValidDays] = useState("14");
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<{ productId: string; quantity: number }[]>([
-    { productId: products[0]?.id || "", quantity: 1 },
+  const [lines, setLines] = useState<{ productId: string; quantity: string }[]>([
+    { productId: products[0]?.id || "", quantity: "1" },
   ]);
 
+  const approvedQuotesCount = quotations.filter(
+    (q) => q.status === "APPROVED"
+  ).length;
   const totalRevenue = orders
     .filter((o) => o.status === "DISPATCHED")
     .reduce((sum, o) => sum + o.totalAmount, 0);
@@ -81,9 +86,11 @@ export function SalesClient({
     setNotice(null);
     const res = await createQuotation({
       customerId,
-      validDays,
+      validDays: Math.max(1, Number(validDays) || 14),
       notes,
-      items: lines.filter((l) => l.productId && l.quantity > 0),
+      items: lines
+        .map((l) => ({ productId: l.productId, quantity: Number(l.quantity) || 0 }))
+        .filter((l) => l.productId && l.quantity > 0),
     });
     setLoading(false);
     if (!res.ok) {
@@ -95,14 +102,18 @@ export function SalesClient({
         ? `Quotation created & emailed to ${res.emailTarget}.`
         : `Quotation created (${res.emailReason || "configure SMTP in .env to email buyers"}).`
     );
+    setLines([{ productId: products[0]?.id || "", quantity: "1" }]);
+    setNotes("");
     setModalOpen(false);
     setTab("quotes");
   }
 
   async function handleResendEmail(quoteId: string) {
+    setBusyKey(`email-${quoteId}`);
     setError(null);
     setNotice(null);
     const res = await resendQuotationEmail(quoteId);
+    setBusyKey(null);
     if (!res.ok) {
       setError(res.error || "Failed to send email.");
       return;
@@ -111,9 +122,11 @@ export function SalesClient({
   }
 
   async function handleConvert(quoteId: string) {
+    setBusyKey(`convert-${quoteId}`);
     setError(null);
     setNotice(null);
     const res = await convertQuotationToOrder(quoteId);
+    setBusyKey(null);
     if (!res.ok && res.error) {
       setError(res.error);
       return;
@@ -122,9 +135,11 @@ export function SalesClient({
   }
 
   async function handleDispatch(orderId: string) {
+    setBusyKey(`dispatch-${orderId}`);
     setError(null);
     setNotice(null);
     const res = await dispatchAndInvoiceOrder(orderId);
+    setBusyKey(null);
     if (!res.ok && res.error) {
       setError(res.error);
       return;
@@ -168,10 +183,13 @@ export function SalesClient({
       <div className="no-print grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-[#e7e0d6] bg-white p-5 shadow-sm">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8a7c68]">
-            Open Quotations
+            Approved (Ready) / Open
           </div>
           <div className="mt-1.5 text-2xl font-bold">
-            {quotations.filter((q) => q.status !== "CONVERTED").length} Quotes
+            <span className="text-emerald-700">{approvedQuotesCount}</span>{" "}
+            <span className="text-base font-medium text-[#6b6359]">
+              / {quotations.filter((q) => q.status !== "CONVERTED").length} Quotes
+            </span>
           </div>
         </div>
         <div className="rounded-xl border border-[#e7e0d6] bg-white p-5 shadow-sm">
@@ -285,10 +303,13 @@ export function SalesClient({
                     {o.status === "CONFIRMED" ? (
                       <button
                         type="button"
+                        disabled={busyKey === `dispatch-${o.id}`}
                         onClick={() => handleDispatch(o.id)}
-                        className="rounded-lg bg-[#141413] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#292524]"
+                        className="rounded-lg bg-[#141413] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#292524] disabled:opacity-60"
                       >
-                        Dispatch &amp; Invoice
+                        {busyKey === `dispatch-${o.id}`
+                          ? "Dispatching..."
+                          : "Dispatch & Invoice"}
                       </button>
                     ) : (
                       <button
@@ -335,7 +356,7 @@ export function SalesClient({
                   </td>
                   <td className="py-3 pr-4">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold border ${
+                      className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold border ${
                         q.status === "CONVERTED" || q.status === "APPROVED"
                           ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                           : q.status === "REJECTED"
@@ -343,19 +364,32 @@ export function SalesClient({
                           : "bg-[#fbf4e4] text-[#9a6e24] border-[#edd8ad]"
                       }`}
                     >
-                      {q.status}
+                      {q.status === "APPROVED"
+                        ? "APPROVED BY CUSTOMER"
+                        : q.status === "REJECTED"
+                        ? "DECLINED BY CUSTOMER"
+                        : q.status === "SENT"
+                        ? "AWAITING CUSTOMER"
+                        : q.status}
                     </span>
+                    {q.status === "APPROVED" && q.approvedAt && (
+                      <div className="mt-0.5 text-[10px] text-emerald-700">
+                        Approved {formatDate(q.approvedAt)}
+                      </div>
+                    )}
                   </td>
                   <td className="py-3 text-right space-x-1.5 whitespace-nowrap">
                     {q.status !== "CONVERTED" && (
                       <>
                         <button
                           type="button"
+                          disabled={busyKey === `email-${q.id}`}
                           onClick={() => handleResendEmail(q.id)}
                           title="Send approval email to buyer"
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-2.5 py-1.5 text-[11px] font-medium text-[#181613] hover:bg-[#f3ede3]"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-2.5 py-1.5 text-[11px] font-medium text-[#181613] hover:bg-[#f3ede3] disabled:opacity-60"
                         >
-                          <Mail className="h-3 w-3" /> Email
+                          <Mail className="h-3 w-3" />{" "}
+                          {busyKey === `email-${q.id}` ? "Sending..." : "Email"}
                         </button>
                         <Link
                           href={`/quote/${q.id}`}
@@ -365,13 +399,29 @@ export function SalesClient({
                         >
                           <ExternalLink className="h-3 w-3" /> Quote Link
                         </Link>
-                        <button
-                          type="button"
-                          onClick={() => handleConvert(q.id)}
-                          className="rounded-lg bg-[#141413] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#292524]"
-                        >
-                          Convert to Order
-                        </button>
+                        {q.status === "APPROVED" ? (
+                          <button
+                            type="button"
+                            disabled={busyKey === `convert-${q.id}`}
+                            onClick={() => handleConvert(q.id)}
+                            className="rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
+                          >
+                            {busyKey === `convert-${q.id}`
+                              ? "Converting..."
+                              : "Convert to Order"}
+                          </button>
+                        ) : q.status === "REJECTED" ? (
+                          <span className="inline-block rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-medium text-rose-700">
+                            Declined
+                          </span>
+                        ) : (
+                          <span
+                            title="Customer must approve via quote link before converting to Sales Order"
+                            className="inline-block rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-2.5 py-1.5 text-[10px] font-medium text-[#8a7c68]"
+                          >
+                            Waiting Approval
+                          </span>
+                        )}
                       </>
                     )}
                   </td>
@@ -399,7 +449,7 @@ export function SalesClient({
                   <select
                     value={customerId}
                     onChange={(e) => setCustomerId(e.target.value)}
-                    className="w-full rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-sm"
+                    className="min-w-0 w-full truncate rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-sm"
                   >
                     {customers.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -413,8 +463,9 @@ export function SalesClient({
                   <input
                     type="number"
                     min={1}
+                    required
                     value={validDays}
-                    onChange={(e) => setValidDays(Number(e.target.value))}
+                    onChange={(e) => setValidDays(e.target.value)}
                     className="w-full rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-sm"
                   />
                 </div>
@@ -428,7 +479,7 @@ export function SalesClient({
                     onClick={() =>
                       setLines((prev) => [
                         ...prev,
-                        { productId: products[0]?.id || "", quantity: 1 },
+                        { productId: products[0]?.id || "", quantity: "1" },
                       ])
                     }
                     className="text-xs font-medium text-[#9a6e24]"
@@ -446,7 +497,7 @@ export function SalesClient({
                           next[idx].productId = e.target.value;
                           setLines(next);
                         }}
-                        className="flex-1 rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-xs"
+                        className="min-w-0 flex-1 w-full truncate rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-xs"
                       >
                         {products.map((p) => (
                           <option key={p.id} value={p.id}>
@@ -457,13 +508,14 @@ export function SalesClient({
                       <input
                         type="number"
                         min={1}
+                        required
                         value={line.quantity}
                         onChange={(e) => {
                           const next = [...lines];
-                          next[idx].quantity = Number(e.target.value);
+                          next[idx].quantity = e.target.value;
                           setLines(next);
                         }}
-                        className="w-20 rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-xs"
+                        className="w-20 shrink-0 rounded-lg border border-[#e7e0d6] bg-[#faf8f4] px-3 py-2 text-xs text-center"
                       />
                     </div>
                   ))}

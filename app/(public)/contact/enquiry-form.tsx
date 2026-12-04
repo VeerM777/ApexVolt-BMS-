@@ -23,21 +23,23 @@ export function EnquiryForm({ products }: { products: ProductOption[] }) {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [notes, setNotes] = useState("");
-  const [items, setItems] = useState<{ productId: string; quantity: number }[]>(
-    [{ productId: products[0]?.id || "", quantity: 1 }]
+  const [items, setItems] = useState<{ productId: string; quantity: string }[]>(
+    [{ productId: products[0]?.id || "", quantity: "1" }]
   );
 
   const productMap = new Map(products.map((p) => [p.id, p]));
   const requestedTotals = new Map<string, number>();
   for (const item of items) {
+    const qty = Number(item.quantity) || 0;
     requestedTotals.set(
       item.productId,
-      (requestedTotals.get(item.productId) || 0) + (item.quantity || 0)
+      (requestedTotals.get(item.productId) || 0) + qty
     );
   }
   const estimatedTotal = items.reduce((sum, item) => {
     const prod = productMap.get(item.productId);
-    return sum + (prod ? prod.sellingPrice * (item.quantity || 0) : 0);
+    const qty = Number(item.quantity) || 0;
+    return sum + (prod ? prod.sellingPrice * qty : 0);
   }, 0);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -45,13 +47,17 @@ export function EnquiryForm({ products }: { products: ProductOption[] }) {
     setStatus("submitting");
     setError(null);
 
+    const parsedItems = items
+      .map((i) => ({ productId: i.productId, quantity: Number(i.quantity) || 0 }))
+      .filter((i) => i.productId && i.quantity > 0);
+
     const res = await submitEnquiry({
       name,
       company,
       email,
       phone,
       notes,
-      items: items.filter((i) => i.productId && i.quantity > 0),
+      items: parsedItems,
     });
 
     if (!res.ok) {
@@ -65,7 +71,7 @@ export function EnquiryForm({ products }: { products: ProductOption[] }) {
     setEmail("");
     setPhone("");
     setNotes("");
-    setItems([{ productId: products[0]?.id || "", quantity: 1 }]);
+    setItems([{ productId: products[0]?.id || "", quantity: "1" }]);
     setStatus("done");
   }
 
@@ -164,7 +170,7 @@ export function EnquiryForm({ products }: { products: ProductOption[] }) {
             onClick={() =>
               setItems((prev) => [
                 ...prev,
-                { productId: products[0]?.id || "", quantity: 1 },
+                { productId: products[0]?.id || "", quantity: "1" },
               ])
             }
             className="inline-flex items-center gap-1 text-xs font-medium text-[#9a6e24] hover:underline"
@@ -176,10 +182,11 @@ export function EnquiryForm({ products }: { products: ProductOption[] }) {
         <div className="space-y-3">
           {items.map((item, idx) => {
             const prod = productMap.get(item.productId);
+            const qtyNum = Number(item.quantity) || 0;
             const totalForProduct = requestedTotals.get(item.productId) || 0;
             const exceedsStock =
               prod !== undefined &&
-              (item.quantity > prod.currentStock ||
+              (qtyNum > prod.currentStock ||
                 totalForProduct > prod.currentStock);
 
             return (
@@ -209,7 +216,7 @@ export function EnquiryForm({ products }: { products: ProductOption[] }) {
                     value={item.quantity}
                     onChange={(e) => {
                       const next = [...items];
-                      next[idx].quantity = Number(e.target.value);
+                      next[idx].quantity = e.target.value;
                       setItems(next);
                     }}
                     aria-label="Quantity"

@@ -190,6 +190,10 @@ export async function completeProductionOrder(productionOrderId: string) {
   revalidatePath("/dashboard/manufacturing");
   revalidatePath("/dashboard/inventory");
   revalidatePath("/dashboard/masters");
+  revalidatePath("/dashboard/sales");
+  revalidatePath("/dashboard/reports");
   revalidatePath("/dashboard");
+  revalidatePath("/products");
+  revalidatePath("/contact");
   return { ok: true };
 }

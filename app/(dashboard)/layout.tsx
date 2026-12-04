@@ -11,16 +11,18 @@ export default async function DashboardLayout({
 }) {
   const session = await requirePageSession();
 
-  const [products, newEnquiriesCount] = await Promise.all([
-    prisma.product.findMany({
-      select: { currentStock: true, reorderLevel: true },
-    }),
-    prisma.enquiry.count({ where: { status: "NEW" } }),
-  ]);
+  const [lowStockRows, newEnquiriesCount, approvedQuotesCount] =
+    await Promise.all([
+      prisma.$queryRaw<{ count: number }[]>`
+        SELECT COUNT(*)::int AS count
+        FROM "Product"
+        WHERE "currentStock" <= "reorderLevel"
+      `,
+      prisma.enquiry.count({ where: { status: "NEW" } }),
+      prisma.quotation.count({ where: { status: "APPROVED" } }),
+    ]);
 
-  const lowStockCount = products.filter(
-    (p) => p.currentStock <= p.reorderLevel
-  ).length;
+  const lowStockCount = lowStockRows[0]?.count ?? 0;
 
   return (
     <DashboardShell
@@ -31,6 +33,7 @@ export default async function DashboardLayout({
       }}
       lowStockCount={lowStockCount}
       newEnquiriesCount={newEnquiriesCount}
+      approvedQuotesCount={approvedQuotesCount}
     >
       {children}
     </DashboardShell>

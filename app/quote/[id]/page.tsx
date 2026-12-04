@@ -4,6 +4,7 @@ import { FileText } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { QuoteApprovalButtons } from "./quote-approval-buttons";
+import { RefreshButton } from "@/components/refresh-button";
 
 export const dynamic = "force-dynamic";
 
@@ -47,12 +48,15 @@ export default async function PublicQuotationPage({
             </p>
           </div>
 
-          <div className="sm:text-right">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#edd8ad] bg-[#fbf4e4] px-3 py-1 text-xs font-medium text-[#9a6e24]">
-              <FileText className="h-3.5 w-3.5" />
-              Customer Quotation
-            </span>
-            <div className="mt-2 font-mono text-base font-bold">
+          <div className="sm:text-right flex flex-col sm:items-end gap-1.5">
+            <div className="flex items-center gap-2">
+              <RefreshButton />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#edd8ad] bg-[#fbf4e4] px-3 py-1 text-xs font-medium text-[#9a6e24]">
+                <FileText className="h-3.5 w-3.5" />
+                Customer Quotation
+              </span>
+            </div>
+            <div className="font-mono text-base font-bold">
               {quote.quoteNumber}
             </div>
             <div className="text-xs text-[#6b6359]">

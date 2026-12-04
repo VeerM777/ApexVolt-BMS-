@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { sendQuoteDecisionAdminEmail } from "@/lib/mailer";
 
 export async function respondToQuotation(
   quotationId: string,
@@ -9,6 +10,7 @@ export async function respondToQuotation(
 ) {
   const quote = await prisma.quotation.findUnique({
     where: { id: quotationId },
+    include: { customer: { select: { name: true } } },
   });
 
   if (!quote) {
@@ -16,7 +18,10 @@ export async function respondToQuotation(
   }
 
   if (quote.status === "CONVERTED") {
-    return { ok: false, error: "This quotation has already been converted to an order." };
+    return {
+      ok: false,
+      error: "This quotation has already been converted to an order.",
+    };
   }
 
   await prisma.quotation.update({
@@ -27,7 +32,15 @@ export async function respondToQuotation(
     },
   });
 
+  await sendQuoteDecisionAdminEmail({
+    quoteNumber: quote.quoteNumber,
+    customerName: quote.customer.name,
+    decision,
+    totalAmount: quote.totalAmount,
+  });
+
   revalidatePath(`/quote/${quotationId}`);
   revalidatePath("/dashboard/sales");
+  revalidatePath("/dashboard");
   return { ok: true };
 }

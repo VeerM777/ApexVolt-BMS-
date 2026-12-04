@@ -35,7 +35,7 @@ export async function sendMail({
   html: string;
 }): Promise<{ sent: boolean; target?: string; reason?: string }> {
   const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.trim();
+  const pass = process.env.SMTP_PASS?.replace(/\s+/g, "");
 
   if (!user || !pass) {
     return { sent: false, reason: "SMTP_USER / SMTP_PASS not configured in .env" };
@@ -182,6 +182,38 @@ export async function sendEnquiryConfirmationEmail(params: {
       <div style="padding:12px;border-radius:8px;background:#faf8f4;border:1px solid #e7e0d6;font-size:12px;color:#6b6359;">
         <strong>Your message:</strong><br/>${escapeHtml(params.message)}
       </div>
+    `,
+  });
+}
+
+export async function sendQuoteDecisionAdminEmail(params: {
+  quoteNumber: string;
+  customerName: string;
+  decision: "APPROVED" | "REJECTED";
+  totalAmount: number;
+}) {
+  const salesUrl = `${getAppUrl()}/dashboard/sales`;
+  const isApproved = params.decision === "APPROVED";
+
+  return sendMail({
+    to: process.env.SMTP_USER,
+    subject: `[BMS Alert] Quotation ${params.quoteNumber} ${params.decision} by ${params.customerName}`,
+    html: `
+      <h2 style="margin:0 0 8px;font-size:18px;">
+        Quotation ${escapeHtml(params.quoteNumber)} ${isApproved ? "Approved" : "Declined"}
+      </h2>
+      <p style="margin:0 0 14px;font-size:13px;color:#4a443d;">
+        Customer <strong>${escapeHtml(params.customerName)}</strong> has
+        <strong>${isApproved ? "APPROVED" : "DECLINED"}</strong> quotation
+        <strong>${escapeHtml(params.quoteNumber)}</strong> (${formatCurrency(params.totalAmount)}).
+      </p>
+      ${
+        isApproved
+          ? `<a href="${salesUrl}" style="display:inline-block;background:#15803d;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;">
+               Open Sales Management &amp; Convert to Order →
+             </a>`
+          : ""
+      }
     `,
   });
 }
