@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -42,9 +42,69 @@ export function DashboardShell({
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [alerts, setAlerts] = useState({
+    lowStockCount,
+    newEnquiriesCount,
+    approvedQuotesCount,
+    checkedAt: "",
+  });
 
   const isAdmin = user.role === "ADMIN";
-  const totalAlerts = lowStockCount + newEnquiriesCount + approvedQuotesCount;
+  const totalAlerts =
+    alerts.lowStockCount +
+    alerts.newEnquiriesCount +
+    alerts.approvedQuotesCount;
+
+  const fetchLatestAlerts = useCallback(async () => {
+    try {
+      const since =
+        typeof window !== "undefined"
+          ? window.localStorage.getItem("bms_notif_cleared_at") || ""
+          : "";
+      const url = since
+        ? `/api/notifications?since=${encodeURIComponent(since)}`
+        : "/api/notifications";
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setAlerts({
+        lowStockCount: data.lowStockCount ?? 0,
+        newEnquiriesCount: data.newEnquiriesCount ?? 0,
+        approvedQuotesCount: data.approvedQuotesCount ?? 0,
+        checkedAt: data.checkedAt ?? new Date().toISOString(),
+      });
+    } catch {
+      // ignore transient network errors
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchLatestAlerts();
+    const timer = setInterval(fetchLatestAlerts, 10 * 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        fetchLatestAlerts();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [fetchLatestAlerts, lowStockCount, newEnquiriesCount, approvedQuotesCount]);
+
+  function handleClearAlerts() {
+    const nowIso = new Date().toISOString();
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("bms_notif_cleared_at", nowIso);
+    }
+    setAlerts({
+      lowStockCount: 0,
+      newEnquiriesCount: 0,
+      approvedQuotesCount: 0,
+      checkedAt: nowIso,
+    });
+  }
 
   const navItems = [
     { label: "Dashboard", href: "/dashboard", adminOnly: false },
@@ -227,8 +287,10 @@ export function DashboardShell({
               <button
                 type="button"
                 onClick={() => {
-                  setNotifOpen((prev) => !prev);
+                  const nextOpen = !notifOpen;
+                  setNotifOpen(nextOpen);
                   setRoleMenuOpen(false);
+                  if (nextOpen) fetchLatestAlerts();
                 }}
                 className="relative rounded-full border border-[#e7e0d6] bg-white p-1.5 text-[#575047] hover:bg-[#faf6ef]"
               >
@@ -241,54 +303,103 @@ export function DashboardShell({
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-[#e7e0d6] bg-white p-4 shadow-lg">
+                <div className="absolute right-0 mt-2 w-80 rounded-xl border border-[#e7e0d6] bg-white p-4 shadow-lg">
                   <div className="flex items-center justify-between border-b border-[#e7e0d6] pb-2">
-                    <span className="text-xs font-semibold">System Alerts</span>
-                    <button
-                      type="button"
-                      onClick={() => setNotifOpen(false)}
-                      className="text-[#6b6359] hover:text-[#181613]"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                    <div>
+                      <span className="text-xs font-semibold">Recent Alerts</span>
+                      <span className="ml-1.5 text-[10px] text-[#8a7c68]">
+                        (Last 10m)
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {totalAlerts > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearAlerts}
+                          className="text-[11px] font-medium text-[#9a6e24] hover:underline"
+                        >
+                          Clear
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-[#6b6359] hover:text-[#181613]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="mt-3 space-y-2.5 text-xs">
-                    <Link
-                      href="/dashboard/inventory"
-                      onClick={() => setNotifOpen(false)}
-                      className="block rounded-lg bg-[#faf8f4] p-2.5 hover:bg-[#f3ede3]"
+                    {totalAlerts === 0 ? (
+                      <div className="rounded-lg bg-[#faf8f4] p-3 text-center text-[#6b6359]">
+                        No new alerts in the last 10 minutes.
+                      </div>
+                    ) : (
+                      <>
+                        {alerts.lowStockCount > 0 && (
+                          <Link
+                            href="/dashboard/inventory"
+                            onClick={() => setNotifOpen(false)}
+                            className="block rounded-lg bg-[#faf8f4] p-2.5 hover:bg-[#f3ede3]"
+                          >
+                            <div className="font-semibold text-amber-800">
+                              Low Stock Warnings: {alerts.lowStockCount}
+                            </div>
+                            <div className="text-[#6b6359]">
+                              Items dropped at or below reorder level.
+                            </div>
+                          </Link>
+                        )}
+                        {alerts.newEnquiriesCount > 0 && (
+                          <Link
+                            href="/dashboard/services"
+                            onClick={() => setNotifOpen(false)}
+                            className="block rounded-lg bg-[#faf8f4] p-2.5 hover:bg-[#f3ede3]"
+                          >
+                            <div className="font-semibold text-[#181613]">
+                              New Website Enquiries: {alerts.newEnquiriesCount}
+                            </div>
+                            <div className="text-[#6b6359]">
+                              Recent leads from public contact page.
+                            </div>
+                          </Link>
+                        )}
+                        {alerts.approvedQuotesCount > 0 && (
+                          <Link
+                            href="/dashboard/sales"
+                            onClick={() => setNotifOpen(false)}
+                            className="block rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 hover:bg-emerald-100/70"
+                          >
+                            <div className="font-semibold text-emerald-800">
+                              Approved Quotations Ready:{" "}
+                              {alerts.approvedQuotesCount}
+                            </div>
+                            <div className="text-emerald-700">
+                              Recently approved quotes ready for Sales Order.
+                            </div>
+                          </Link>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  <div className="mt-3 flex items-center justify-between border-t border-[#e7e0d6] pt-2 text-[10px] text-[#8a7c68]">
+                    <span>
+                      Auto-updates every 10m
+                      {alerts.checkedAt
+                        ? ` • ${new Date(alerts.checkedAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}`
+                        : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={fetchLatestAlerts}
+                      className="font-medium text-[#9a6e24] hover:underline"
                     >
-                      <div className="font-semibold text-amber-800">
-                        Low Stock Warnings: {lowStockCount}
-                      </div>
-                      <div className="text-[#6b6359]">
-                        Items at or below reorder level.
-                      </div>
-                    </Link>
-                    <Link
-                      href="/dashboard/services"
-                      onClick={() => setNotifOpen(false)}
-                      className="block rounded-lg bg-[#faf8f4] p-2.5 hover:bg-[#f3ede3]"
-                    >
-                      <div className="font-semibold text-[#181613]">
-                        New Website Enquiries: {newEnquiriesCount}
-                      </div>
-                      <div className="text-[#6b6359]">
-                        Leads submitted from public contact page.
-                      </div>
-                    </Link>
-                    <Link
-                      href="/dashboard/sales"
-                      onClick={() => setNotifOpen(false)}
-                      className="block rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 hover:bg-emerald-100/70"
-                    >
-                      <div className="font-semibold text-emerald-800">
-                        Approved Quotations Ready: {approvedQuotesCount}
-                      </div>
-                      <div className="text-emerald-700">
-                        Customer-approved quotes ready to convert to Sales Order.
-                      </div>
-                    </Link>
+                      Check now
+                    </button>
                   </div>
                 </div>
               )}

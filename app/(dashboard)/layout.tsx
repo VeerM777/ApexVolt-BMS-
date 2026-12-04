@@ -4,12 +4,15 @@ import { DashboardShell } from "@/components/dashboard/shell";
 
 export const dynamic = "force-dynamic";
 
+const TEN_MINUTES_MS = 10 * 60 * 1000;
+
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const session = await requirePageSession();
+  const tenMinutesAgo = new Date(Date.now() - TEN_MINUTES_MS);
 
   const [lowStockRows, newEnquiriesCount, approvedQuotesCount] =
     await Promise.all([
@@ -17,9 +20,20 @@ export default async function DashboardLayout({
         SELECT COUNT(*)::int AS count
         FROM "Product"
         WHERE "currentStock" <= "reorderLevel"
+          AND "updatedAt" >= ${tenMinutesAgo}
       `,
-      prisma.enquiry.count({ where: { status: "NEW" } }),
-      prisma.quotation.count({ where: { status: "APPROVED" } }),
+      prisma.enquiry.count({
+        where: {
+          status: "NEW",
+          createdAt: { gte: tenMinutesAgo },
+        },
+      }),
+      prisma.quotation.count({
+        where: {
+          status: "APPROVED",
+          approvedAt: { gte: tenMinutesAgo },
+        },
+      }),
     ]);
 
   const lowStockCount = lowStockRows[0]?.count ?? 0;
