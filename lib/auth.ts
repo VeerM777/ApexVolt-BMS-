@@ -3,17 +3,37 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { prisma } from "@/lib/prisma";
 
-const trustedOrigins = [
-  "http://localhost:3000",
-  process.env.BETTER_AUTH_URL,
-  process.env.NEXT_PUBLIC_APP_URL,
-  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
-  process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : undefined,
-].filter((origin): origin is string => Boolean(origin));
+function normalizeUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.trim().replace(/^["']|["']$/g, "").replace(/\/$/, "");
+  if (!cleaned) return undefined;
+  return cleaned.startsWith("http://") || cleaned.startsWith("https://")
+    ? cleaned
+    : `https://${cleaned}`;
+}
+
+const baseURL =
+  normalizeUrl(process.env.BETTER_AUTH_URL) ||
+  normalizeUrl(process.env.NEXT_PUBLIC_APP_URL) ||
+  normalizeUrl(process.env.VERCEL_PROJECT_PRODUCTION_URL) ||
+  normalizeUrl(process.env.VERCEL_URL) ||
+  "http://localhost:3000";
+
+const trustedOrigins = Array.from(
+  new Set(
+    [
+      "http://localhost:3000",
+      baseURL,
+      normalizeUrl(process.env.BETTER_AUTH_URL),
+      normalizeUrl(process.env.NEXT_PUBLIC_APP_URL),
+      normalizeUrl(process.env.VERCEL_URL),
+      normalizeUrl(process.env.VERCEL_PROJECT_PRODUCTION_URL),
+    ].filter((origin): origin is string => Boolean(origin))
+  )
+);
 
 export const auth = betterAuth({
+  baseURL,
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
